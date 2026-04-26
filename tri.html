@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>하율이의 삼각형 탐험대 2.0</title>
+<style>
+  body { 
+    margin: 0; 
+    overflow: hidden; 
+    background-color: #e8f6f3; 
+    font-family: sans-serif; 
+    touch-action: none; 
+  }
+  #infoBox { 
+    position: absolute; 
+    top: 15px; 
+    left: 15px; 
+    background: rgba(255,255,255,0.9); 
+    padding: 15px; 
+    border-radius: 12px; 
+    box-shadow: 0 4px 10px rgba(0,0,0,0.1); 
+    pointer-events: none; 
+    z-index: 10; 
+  }
+  h1 { margin: 0 0 5px 0; font-size: 18px; color: #16a085; }
+  #shapeName { font-size: 24px; font-weight: bold; color: #2c3e50; }
+  .guide { font-size: 13px; color: #555; margin-top: 5px; font-weight: bold; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+</style>
+</head>
+<body>
+
+<div id="infoBox">
+  <h1>⛺ 삼각형 탐험대</h1>
+  <div id="shapeName">예각삼각형</div>
+  <div class="guide" id="angleInfo">세 각이 모두 90도보다 작아!</div>
+</div>
+
+<canvas id="myCanvas"></canvas>
+
+<script>
+  const cvs = document.getElementById('myCanvas');
+  const ctx = cvs.getContext('2d');
+  const nameLabel = document.getElementById('shapeName');
+  const angleInfo = document.getElementById('angleInfo');
+
+  let w = window.innerWidth || 400;
+  let h = window.innerHeight || 600;
+  cvs.width = w;
+  cvs.height = h;
+
+  window.addEventListener('resize', () => {
+    w = cvs.width = window.innerWidth;
+    h = cvs.height = window.innerHeight;
+    draw();
+  });
+
+  const cx = w / 2;
+  const cy = h / 2;
+  
+  // 초기 삼각형 점 3개
+  const pts = [
+    {x: cx, y: cy - 120}, 
+    {x: cx - 120, y: cy + 100},
+    {x: cx + 120, y: cy + 100}
+  ];
+
+  let dragIdx = -1;
+
+  // 두 점 사이의 거리 구하기
+  function getDist(p1, p2) {
+    return Math.hypot(p1.x - p2.x, p1.y - p2.y);
+  }
+
+  // 세 변의 길이로 각도 구하기 (코사인 법칙)
+  function getAngle(opposite, a, b) {
+    let cosVal = (a*a + b*b - opposite*opposite) / (2 * a * b);
+    // 컴퓨터 계산 오차 방지
+    cosVal = Math.max(-1, Math.min(1, cosVal)); 
+    return Math.acos(cosVal) * (180 / Math.PI);
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, w, h);
+    
+    // 변의 길이 계산
+    let d01 = getDist(pts[0], pts[1]);
+    let d12 = getDist(pts[1], pts[2]);
+    let d20 = getDist(pts[2], pts[0]);
+
+    // 각 꼭짓점의 각도 계산
+    let a0 = getAngle(d12, d01, d20); // pts[0]의 각도
+    let a1 = getAngle(d20, d01, d12); // pts[1]의 각도
+    let a2 = getAngle(d01, d12, d20); // pts[2]의 각도
+
+    let maxAngle = Math.max(a0, a1, a2);
+    
+    // 오차 허용 (88도~92도는 직각으로 판정하여 터치 스트레스 방지)
+    let typeName = "예각삼각형";
+    let desc = "세 각이 모두 90도보다 작아!";
+    let fillColor = "rgba(26, 188, 156, 0.3)"; // 민트색
+    
+    if (maxAngle > 88 && maxAngle < 92) {
+      typeName = "직각삼각형";
+      desc = "한 각이 직각(90도)이야!";
+      fillColor = "rgba(241, 196, 15, 0.4)"; // 노란색
+      // 직각일 때는 강제로 90도로 표시되게 보정
+      if (maxAngle === a0) a0 = 90;
+      else if (maxAngle === a1) a1 = 90;
+      else a2 = 90;
+    } else if (maxAngle >= 92) {
+      typeName = "둔각삼각형";
+      desc = "한 각이 90도보다 커졌어!";
+      fillColor = "rgba(231, 76, 60, 0.3)"; // 붉은색
+    }
+
+    nameLabel.innerText = typeName;
+    angleInfo.innerText = desc;
+
+    // 1. 삼각형 면 그리기
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x, pts[0].y);
+    ctx.lineTo(pts[1].x, pts[1].y);
+    ctx.lineTo(pts[2].x, pts[2].y);
+    ctx.closePath();
+    ctx.fillStyle = fillColor;
+    ctx.fill();
+    ctx.strokeStyle = '#16a085';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+
+    // 2. 각도 숫자 표시하기 (삼각형 안쪽으로 살짝 밀어넣어서 표시)
+    let triCx = (pts[0].x + pts[1].x + pts[2].x) / 3; // 삼각형 무게중심
+    let triCy = (pts[0].y + pts[1].y + pts[2].y) / 3;
+
+    function drawAngleText(pt, angle) {
+      let dx = triCx - pt.x;
+      let dy = triCy - pt.y;
+      let len = Math.hypot(dx, dy);
+      // 꼭짓점에서 중심 방향으로 40px 들어간 위치
+      let tx = pt.x + (dx/len) * 45; 
+      let ty = pt.y + (dy/len) * 45;
+
+      ctx.font = "bold 18px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      // 글자 테두리 (잘 보이게)
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = "rgba(255,255,255,0.9)";
+      ctx.strokeText(Math.round(angle) + "°", tx, ty);
+      // 글자 색상
+      ctx.fillStyle = "#c0392b";
+      ctx.fillText(Math.round(angle) + "°", tx, ty);
+    }
+
+    drawAngleText(pts[0], a0);
+    drawAngleText(pts[1], a1);
+    drawAngleText(pts[2], a2);
+
+    // 3. 3개의 꼭짓점 그리기
+    pts.forEach(p => {
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 30, 0, Math.PI*2); 
+      ctx.fillStyle = '#f39c12';
+      ctx.fill();
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 4;
+      ctx.stroke();
+    });
+  }
+
+  function down(e) {
+    const ex = e.touches ? e.touches[0].clientX : e.clientX;
+    const ey = e.touches ? e.touches[0].clientY : e.clientY;
+    dragIdx = pts.findIndex(p => Math.hypot(p.x - ex, p.y - ey) < 50);
+  }
+  function move(e) {
+    if (dragIdx === -1) return;
+    pts[dragIdx].x = e.touches ? e.touches[0].clientX : e.clientX;
+    pts[dragIdx].y = e.touches ? e.touches[0].clientY : e.clientY;
+    draw();
+  }
+  function up() { dragIdx = -1; }
+
+  cvs.addEventListener('mousedown', down);
+  cvs.addEventListener('mousemove', move);
+  cvs.addEventListener('mouseup', up);
+  cvs.addEventListener('touchstart', down, {passive: false});
+  cvs.addEventListener('touchmove', (e) => { e.preventDefault(); move(e); }, {passive: false});
+  cvs.addEventListener('touchend', up);
+
+  setTimeout(draw, 100);
+  draw();
+</script>
+</body>
+</html>
